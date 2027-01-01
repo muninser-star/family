@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="robots" content="noindex,nofollow">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; font-src data: blob:; img-src data: blob: https://tiles.openfreemap.org; connect-src blob: data: https://tiles.openfreemap.org https://downloader.disk.yandex.ru https://*.storage.yandex.net https://*.disk.yandex.net; worker-src blob:; frame-src 'self' https://dash.opalinskiy.ru https://yandex.ru https://www.openstreetmap.org; form-action 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline' blob:; style-src 'unsafe-inline'; font-src data: blob:; img-src data: blob: https://tiles.openfreemap.org; connect-src blob: data: https://cuhplpukqhdfutcymtmv.supabase.co https://tiles.openfreemap.org https://downloader.disk.yandex.ru https://*.storage.yandex.net https://*.disk.yandex.net; worker-src blob:; frame-src 'self' blob: https://dash.opalinskiy.ru https://yandex.ru https://www.openstreetmap.org; form-action 'none'; base-uri 'none'">
 <title>Семейное древо</title>
 <style>
 *{box-sizing:border-box}body{margin:0;color:#292920;background:#f7f3eb;font:16px/1.5 system-ui,sans-serif}
@@ -42,6 +42,14 @@ strong{flex:1;min-width:110px;overflow-wrap:anywhere}
 #bar button{font-size:13px}
 #online{color:#335947}
 @media(max-width:550px){#bar{padding:5px 8px}#bar button{padding:5px 8px}#bar span{font-size:12px}main{padding-top:32px}}
+#linkPhone,#pairDialog{max-width:420px;padding:20px;margin:18px auto;border:1px solid #d6cab7;border-radius:16px;background:#fffcf6;text-align:center}
+#pairDialog{margin:auto;max-width:min(420px,95vw)}
+#linkPhone h2,#pairDialog h2{margin:0;font:normal 28px Georgia,serif}
+#linkPhone input,#pass{display:block;width:100%;margin:12px auto;font:600 clamp(16px,4vw,21px) monospace;text-align:center;text-transform:uppercase;letter-spacing:.04em}
+#linkPhone input{padding:12px 4px;border:1px solid #c7b9a5;border-radius:8px}
+#connect,#done{background:#703d2c;color:white}
+#pairDialog button{margin:4px}#pairDialog p,#linkPhone p{font-size:15px}
+#viewer iframe{width:1px;min-width:100%}
 </style>
 </head>
 <body>
@@ -50,6 +58,14 @@ strong{flex:1;min-width:110px;overflow-wrap:anywhere}
 <h1>Семейное древо</h1>
 <p id="status" role="status">Открываю семейный архив…</p>
 <progress id="progress" max="1" aria-label="Загрузка древа"></progress>
+<section id="linkPhone" hidden>
+<h2>Подключить устройство</h2>
+<p>На компьютере откройте древо и нажмите «Подключить телефон». Введите здесь одноразовый код.</p>
+<label for="pin">Код с компьютера</label>
+<input id="pin" autocomplete="one-time-code" autocorrect="off" autocapitalize="characters" spellcheck="false" maxlength="24" placeholder="XXXX XXXX XXXX XXXX">
+<button id="connect">Подключить</button>
+<p id="pinResult" role="status">Доступ сохранится в этом браузере на 180 дней.</p>
+</section>
 <div class="actions">
 <a id="login" hidden href="https://dash.opalinskiy.ru/" target="_blank" rel="noopener noreferrer">Войти в дашборд ↗</a>
 <button id="retry" hidden>Повторить</button>
@@ -70,10 +86,17 @@ strong{flex:1;min-width:110px;overflow-wrap:anywhere}
 <footer>Закрытый архив на Яндекс Диске · <a href="https://disk.yandex.ru/client/disk/Семейное%20древо" target="_blank" rel="noopener noreferrer">Перейти в папку</a><p><a href="https://dash.opalinskiy.ru/">Вернуться на дашборд</a></p></footer>
 </main>
 <section id="viewer" hidden>
-<div id="bar"><span id="mode"></span><button id="online" hidden>Онлайн-карты</button><button id="leave">Закрыть древо</button><button id="exit" hidden title="Закрыть древо и убрать сохранённые на устройстве части архива">Закрыть и очистить</button></div>
+<div id="bar"><span id="mode"></span><button id="online" hidden>Онлайн-карты</button><button id="pair" hidden>Подключить телефон</button><button id="leave">Закрыть древо</button><button id="exit" hidden title="Закрыть древо и убрать сохранённые на устройстве части архива">Закрыть и очистить</button></div>
 <iframe title="Семейное древо" sandbox="allow-scripts allow-popups allow-popups-to-escape-sandbox allow-downloads" referrerpolicy="no-referrer"></iframe>
 </section>
 <dialog><header><strong></strong><a id="save" hidden>Скачать</a><button id="close">Закрыть</button></header><div id="preview"></div></dialog>
+<dialog id="pairDialog" aria-labelledby="pairTitle">
+<h2 id="pairTitle">Подключить телефон</h2>
+<p>Откройте <b>family.opalinskiy.ru</b> на своём телефоне и введите код. Он даёт доступ ко всему семейному архиву.</p>
+<output id="pass"></output><p id="expires"></p>
+<button id="again">Новый код</button><button id="done">Готово</button>
+<p><button id="unpair">Отозвать доступ всех моих устройств</button></p>
+</dialog>
 <iframe hidden title="Проверка доступа" id="access" referrerpolicy="no-referrer"></iframe>
 <script>
 'use strict';
@@ -94,10 +117,13 @@ let findFile=null,objectURL=null;
 function resetURL(){if(objectURL)URL.revokeObjectURL(objectURL);objectURL=null;$('#save').hidden=true;$('#save').removeAttribute('href');$('#preview').replaceChildren()}
 $('#close').onclick=()=>dialog.close();dialog.onclose=resetURL;
 $('#leave').onclick=()=>location.reload();
+let treeURL;
 async function openTree(file,lookup,cloud=false){
  statusLine.textContent='Открываю древо…';
- const source=await file.text();
- if(!source.includes('id="family-graph-data"')||!source.includes('id="family-data"'))throw Error();
+ const first=await file.slice(0,4096).text();
+ const head=first.match(/<head>/i);
+ if(!head)throw Error();
+ const skip=new TextEncoder().encode(first.slice(0,head.index+6)).length;
  const offline=$('#maps').checked?'<meta http-equiv="Content-Security-Policy" content="connect-src data: blob: https://tiles.openfreemap.org; img-src data: blob: https://tiles.openfreemap.org; frame-src https://yandex.ru https://www.openstreetmap.org">':'<meta http-equiv="Content-Security-Policy" content="connect-src data: blob:; img-src data: blob:; frame-src data: blob:">';
  const bridge=`<script>
  document.addEventListener('click',event=>{
@@ -114,7 +140,11 @@ async function openTree(file,lookup,cloud=false){
  $('#online').textContent=$('#maps').checked?'Выключить онлайн-карты':'Включить онлайн-карты';
  $('#mode').textContent=cloud?'Яндекс Диск':lookup?'Локальный архив':'Только древо';
  $('main').hidden=true;$('#viewer').hidden=false;
- frame.srcdoc=source.replace(/(<button\b[^>]*)\sautofocus\b/i,(_,tag)=>tag).replace(/<head>/i,()=>'<head>'+offline+'<meta name="referrer" content="no-referrer">'+bridge);
+ $('#pair').hidden=!cloud||!!device;
+ if(device&&cloud)$('#exit').textContent='Выйти';
+ if(treeURL)URL.revokeObjectURL(treeURL);
+ treeURL=URL.createObjectURL(new Blob([file.slice(0,skip),offline,'<meta name="referrer" content="no-referrer">',bridge,file.slice(skip)],{type:'text/html;charset=utf-8'}));
+ frame.src=treeURL;
 }
 async function zipLookup(file){
  // Read the ZIP directory once. Decompress only the file requested by the viewer.
@@ -222,7 +252,28 @@ function bridgeReady(){
   access.src=dashOrigin+'/family/access.html'
  })
 }
+const deviceKey='family-device-v1',pin=$('#pin'),linkPhone=$('#linkPhone'),pairDialog=$('#pairDialog');
+let device='',expiryTimer;
+try{if(hosted)device=localStorage.getItem(deviceKey)||''}catch{}
+async function requestPhone(action,code){
+ const res=await fetch('https://cuhplpukqhdfutcymtmv.supabase.co/functions/v1/family-view'+action,{
+  method:'POST',headers:code?{'x-family-pair':code}:{'x-family-device':device},
+  credentials:'omit',cache:'no-store',redirect:'error',signal:AbortSignal.timeout(35000)});
+ const result=await res.json();
+ if(!res.ok)throw failed(res.status===403?'forbidden':result.error||'unavailable');
+ return result
+}
+async function fromPhone(kind){
+ const data=await requestPhone(kind==='archive-link'?'/download':'');
+ if(kind==='archive-meta'){
+  const bytes=s=>new TextEncoder().encode(s);
+  const input=await crypto.subtle.importKey('raw',bytes(device),'HKDF',false,['deriveKey']);
+  data.key=await crypto.subtle.deriveKey({name:'HKDF',hash:'SHA-256',salt:bytes(data.version),info:bytes('family-phone-cache/v1')},input,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])
+ }
+ return data
+}
 function fromDash(kind){
+ if(device)return fromPhone(kind);
  return new Promise((resolve,reject)=>{
   const {port1,port2}=new MessageChannel();
   const timer=setTimeout(()=>{port1.close();reject(failed('unavailable'))},39000);
@@ -314,7 +365,7 @@ async function cloudZip({size,version,key}){
     if(!active&&!manualMode){progress.value=done/(b-a);info('Открываю древо · '+Math.round(progress.value*100)+' %')}
    }
   }
-  await Promise.all([load(),load(),load()]);
+  await Promise.all(innerWidth<680?[load(),load()]:[load(),load(),load()]);
   return new Blob(parts).arrayBuffer()
  }
  return {size,slice:(a,b)=>({
@@ -325,7 +376,7 @@ async function cloudZip({size,version,key}){
  })}
 }
 const messages={
- login:'Войдите в семейный дашборд на этом устройстве. После входа вернитесь сюда — древо откроется автоматически.',
+ login:'Подключите этот браузер по коду или войдите через дашборд.',
  forbidden:'Для просмотра архива нужен вход владельца. Проверьте, под каким профилем вы вошли в дашборд.',
  missing:'В закрытой папке Диска нет файла «Семейное древо.zip».',
  connection:'Проверьте подключение Яндекс Диска в семейном профиле.',
@@ -340,7 +391,7 @@ async function startCloud(){
  connecting=true;waitLogin=false;$('#login').hidden=retry.hidden=true;progress.hidden=false;
  progress.removeAttribute('value');info('Проверяю доступ к семейному архиву…');
  try{
-  await bridgeReady();
+  if(!device)await bridgeReady();
   const meta=await fromDash('archive-meta');
   if(manualMode)return;
   info('Читаю оглавление архива…');
@@ -349,28 +400,85 @@ async function startCloud(){
   info('Открываю древо…');
   const file=await lookup('family-fan.html');
   if(manualMode)return;
-  liveTree={file,lookup};
+  liveTree={file,lookup,version:meta.version};
   await openTree(file,lookup,true)
  }catch(e){
   if(manualMode)return;
+  if(device&&e.reason==='forbidden'){
+   device='';localStorage.removeItem(deviceKey);
+   try{await caches.delete(cacheName)}catch{}
+  }
   waitLogin=['login','forbidden','bridge'].includes(e.reason);
-  $('#login').hidden=!waitLogin;retry.hidden=false;
+  linkPhone.hidden=!waitLogin;$('#login').hidden=!waitLogin;retry.hidden=false;
   info(messages[e.reason]||'Не удалось прочитать архив. Повторите попытку или откройте файл с устройства.')
  }finally{progress.hidden=true;connecting=false}
 }
+async function issueCode(){
+ clearTimeout(expiryTimer);
+ $('#pass').textContent='…';$('#expires').textContent='';$('#again').disabled=true;
+ try{
+  const {pair}=await fromDash('pair');
+  if(!pairDialog.open)return;
+  $('#pass').textContent=pair.match(/.{4}/g).join(' ');
+  $('#expires').textContent='Одноразовый код действует 5 минут.';
+  expiryTimer=setTimeout(()=>{$('#pass').textContent='';$('#expires').textContent='Срок действия кода истёк.'},300000)
+ }catch{$('#pass').textContent='';$('#expires').textContent='Не удалось создать код. Проверьте вход в дашборд.'}
+ finally{$('#again').disabled=false}
+}
+$('#pair').onclick=()=>{pairDialog.showModal();issueCode()};
+$('#again').onclick=issueCode;
+$('#done').onclick=()=>pairDialog.close();
+pairDialog.onclose=()=>{$('#pass').textContent='';clearTimeout(expiryTimer)};
+$('#unpair').onclick=async()=>{
+ if(!confirm('Отключить все устройства, подключённые по вашему коду?'))return;
+ try{await fromDash('unpair');pairDialog.close();alert('Доступ отозван.')}catch{alert('Не удалось отозвать доступ. Повторите попытку.')}
+};
+pin.oninput=()=>{waitLogin=false};
+pin.onkeydown=e=>{if(e.key==='Enter')$('#connect').click()};
+$('#connect').onclick=async()=>{
+ const code=pin.value.toUpperCase().replace(/[\s-]/g,''),result=$('#pinResult');
+ if(!/^[A-HJ-NP-Z2-9]{16}$/.test(code)){result.textContent='Проверьте все 16 знаков кода.';return}
+ $('#connect').disabled=true;result.textContent='Проверяю код…';
+ try{
+  const {token}=await requestPhone('/activate',code);
+  if(!/^[a-f0-9]{64}$/.test(token))throw failed('unavailable');
+  device=token;pin.value='';linkPhone.hidden=true;
+  try{localStorage.setItem(deviceKey,token)}catch{alert('Браузер заблокировал сохранение входа. Доступ сохранится до закрытия страницы.')}
+  await startCloud()
+ }catch(e){result.textContent=e.reason==='forbidden'?'Код неверный, уже использован или истёк. Создайте новый код.':'Нет соединения. Повторите попытку.'}
+ finally{$('#connect').disabled=false}
+};
+let checked=Date.now(),checking=false;
+async function checkVersion(){
+ if(!active||!liveTree||document.hidden||checking||Date.now()-checked<120000)return;
+ checking=true;checked=Date.now();
+ try{
+  const {version}=await fromDash('archive-meta');
+  if(version!==liveTree.version) location.reload()
+ }catch(e){
+  if(e.reason==='forbidden'||e.reason==='login')location.reload()
+ }finally{checking=false}
+}
+setInterval(checkVersion,120000);
+document.addEventListener('visibilitychange',checkVersion);
+window.addEventListener('pageshow',e=>{if(e.persisted&&active)location.reload()});
 retry.onclick=startCloud;
-window.addEventListener('focus',()=>{if(waitLogin)startCloud()});
+window.addEventListener('focus',()=>{if(waitLogin&&!pin.value)startCloud()});
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&waitLogin)startCloud()});
 $('#exit').onclick=async()=>{
+ if(device){
+  try{await requestPhone('/revoke')}catch{alert('Не удалось связаться с сервером. Отзовите доступ с компьютера.')}
+  localStorage.removeItem(deviceKey)
+ }
  try{await caches.delete(cacheName)}catch{}
- location.replace('/?local=1')
+ location.replace(device?'/':'/?local=1')
 };
 $('#online').onclick=async()=>{
  $('#maps').checked=!$('#maps').checked;
  if(liveTree)await openTree(liveTree.file,liveTree.lookup,true)
 };
 function localOnly(){
- manualMode=true;waitLogin=false;
+ linkPhone.hidden=true;manualMode=true;waitLogin=false;
  progress.hidden=retry.hidden=$('#login').hidden=$('#localOnly').hidden=true;
  $('#backCloud').hidden=!hosted;manual.hidden=false;
  info('Выберите архив, папку с документами или файл family-fan.html.')
